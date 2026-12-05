@@ -73,6 +73,7 @@ Each skill is invoked by typing `/<skill-name>` in Claude Code, or by triggering
 |---|---|
 | `brainstorming-names` | Names or renames anything — product, feature, brand, command — generating ranked candidate names with rationale. When something needs a name and I want options, not just the first idea. |
 | `blog-post` | Drafts a markdown blog post in `~/claude.nosync/posts/`. I outline the topic, the skill produces a first draft. |
+| `blog-image-style` | House style for blog illustrations: hand-drawn pen-and-ink on warm paper, one muted accent, no text. Includes a reusable prompt block, sizes and the generate-then-review loop; renders with `gpt-image`. Making a hero or inline image that matches the rest of the blog. |
 | `question` | Answers a question and renders the answer as a styled HTML page. Useful for sharing technical explanations as a link. |
 | `presentation` | Generates Marp slides from a spec/intent doc. Turns a written brief into a deck. |
 | `og-inspect` | Inspects a URL's Open Graph / Twitter Card metadata and renders multi-platform share-card previews (Facebook, X, LinkedIn, Slack, Tumblr). |
