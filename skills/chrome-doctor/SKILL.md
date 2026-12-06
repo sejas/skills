@@ -40,6 +40,7 @@ Run a standalone `navigate` to the target URL (or `https://example.com`) **witho
 | Permission / site not allowed | The extension's site permission → the user allows the domain in the extension popup |
 | Tab "doesn't exist" | Stale id → call `tabs_context_mcp` and reuse a fresh id |
 | Hangs, no response | A JS alert/confirm is open, or the extension service worker is asleep → the user dismisses the dialog or reloads the extension |
+| "Selected Chrome extension disconnected", or `tabs_context_mcp` times out while `list_connected_browsers` still shows it | The selected instance died, and names reshuffle (old "Browser 2" becomes "Browser 1" with another `deviceId`) → list again, `select_browser` the right instance by its current `deviceId`, retry once, then check the logged-in account |
 | Google login page | Wrong Chrome profile → switch browser (step 2) |
 
 ## 4. Do the task

@@ -72,6 +72,14 @@ Aspect ratio: <16:9 | 1:1 | 3:1>.
 6. **Keep the PNG originals** next to the post's drafts. Upload a compressed JPEG (`sips -s format jpeg -s formatOptions 82 in.png --out out.jpg` on macOS).
 7. **Every image gets alt text.** Inline images also get a short caption, a few words written by hand.
 
+## Always animated
+
+The style is right, but a still illustration is never the finished product: every image we generate ships with motion.
+
+- **Hero:** must be the post's first block. On sejas.blog the theme animates it forever (a subtle ink "line boil" plus a slow drift), so there's no per-image work. On another site, give it the same kind of motion: subtle, looping, and off under `prefers-reduced-motion`.
+- **Inline illustrations:** ship as a two-layer Reveal pair, a base without the key element plus the key element alone on a transparent layer. Make the base with an edit ("Remove X, keep everything else"), but keep the edited pixels only inside a soft mask around the key element. The AI redraws the whole scene slightly, and an unmasked base makes the whole picture reveal. Aim for a reveal layer under ~10% of the image.
+- On sejas.blog the full recipe (`tools/make-reveal-layers.py`, block markup) is in `POSTS.md` sections 3 and 5.
+
 ## Charts are not images
 
 Comparisons and numbers go in a real HTML table in the post, never in a generated image of a chart. A table inherits the site's type, dark mode and accessibility.
