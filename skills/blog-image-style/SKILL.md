@@ -1,6 +1,6 @@
 ---
 name: blog-image-style
-description: House style for blog post illustrations — hand-drawn pen-and-ink line art on warm off-white paper, monochrome with one muted accent, no text. Use when generating, prompting or reviewing images for a blog post ("make the hero image", "illustrate this post", "image for this section", "what style are my blog images"). Gives the visual rules, a reusable prompt block, sizes, and the generate → review loop. Pair with the gpt-image skill to render.
+description: House style for blog post illustrations — hand-drawn pen-and-ink line art on warm off-white paper, monochrome with one muted accent, no text. Use when generating, prompting or reviewing images for a blog post ("make the hero image", "illustrate this post", "image for this section", "what style are my blog images"). Gives the visual rules, sizes, and the generate → review loop. Render with `gpt-image --style blog`.
 ---
 
 # Blog Image Style
@@ -47,26 +47,22 @@ Every illustration in a post should look like it came from the same notebook. Th
 
 A post gets one hero plus 2–3 inline illustrations, one for each idea worth seeing. No more.
 
-## Prompt block
+## Prompt
 
-Use this as is and replace `<subject>` with the post's concept.
+The prompt lives in the `gpt-image` skill as `styles/blog.md`, so there is only one copy. Pass just the subject:
 
+```bash
+python3 ~/.claude/skills/gpt-image/scripts/generate.py --style blog \
+  --prompt "<composition>" --output hero.png
 ```
-A simple, kind, hand-drawn line illustration of <subject>.
-Pen-and-ink style on warm off-white paper background (#FAF7F2).
-Thin, uniform black ink lines (~1–2px), slightly imperfect and human-drawn, not vector-perfect.
-Monochrome with at most one muted accent color used sparingly (soft ochre, dusty sage, or dusty rose).
-Friendly, calm, approachable mood. Rounded soft shapes. Generous negative space.
-Inspired by Christoph Niemann and Jean Jullien.
-No photorealism, no 3D, no gradients, no neon colors, no busy background, no text in the image.
-Aspect ratio: <16:9 | 1:1 | 3:1>.
-```
+
+`--style blog` defaults to 1792×1024. `--print-prompt` shows the full prompt without generating. If you change the look, edit `styles/blog.md` and this page together.
 
 ## Workflow
 
 1. **Find the one visual metaphor** for each image: the ramp, the fork in the path, the fish trying to climb a tree.
 2. **Spell out the composition** in `<subject>`, not just the topic. For example: "one person on a new path, many on the main path, the new path forks off the main one". Vague subjects give generic pictures.
-3. **Render** with the `gpt-image` skill: `--size 1792x1024 --quality high` for heroes.
+3. **Render** with `gpt-image --style blog` (see Prompt above).
 4. **Look at every result** and regenerate if it misses the idea, adds text, or breaks the palette.
 5. **If a harmless prompt is rejected by the content filter**, simplify it ("editorial illustration", fewer adjectives) and retry.
 6. **Keep the PNG originals** next to the post's drafts. Upload a compressed JPEG (`sips -s format jpeg -s formatOptions 82 in.png --out out.jpg` on macOS).

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Generate or edit images via fal.ai openai/gpt-image-2.5 (queue API).
+"""Generate or edit images via fal.ai openai/gpt-image-<version> (queue API).
 
-Covers all four endpoints:
+Covers all four endpoints of the chosen version (default 2.6, --model 2.5
+for the previous one):
 
-    openai/gpt-image-2.5/flare/text-to-image     (default generation)
-    openai/gpt-image-2.5/flare/edit              (default editing)
-    openai/gpt-image-2.5/sunburst/text-to-image  (premium detail, slower)
-    openai/gpt-image-2.5/sunburst/edit           (tightest edit control)
+    openai/gpt-image-2.6/flare/text-to-image     (default generation)
+    openai/gpt-image-2.6/flare/edit              (default editing)
+    openai/gpt-image-2.6/sunburst/text-to-image  (premium detail, slower)
+    openai/gpt-image-2.6/sunburst/edit           (tightest edit control)
 
 Tier is chosen with --tier (flare|sunburst). Mode is implicit: passing
---image switches from text-to-image to edit.
+--image switches from text-to-image to edit. --style NAME wraps the prompt
+in the template from styles/NAME.md.
 
 Stdlib only — no pip install required. Reads FAL_KEY from env or
 ~/.config/fal/key.
@@ -30,14 +32,18 @@ import urllib.request
 from pathlib import Path
 
 QUEUE_ROOT = "https://queue.fal.run"
-MODEL_ROOT = "openai/gpt-image-2.5"
+MODELS = ("2.6", "2.5")
+DEFAULT_MODEL = "2.6"
+STYLES_DIR = Path(__file__).resolve().parent.parent / "styles"
 POLL_INTERVAL_SECONDS = 1.5
 POLL_TIMEOUT_SECONDS = 900  # sunburst/max can be slow
 
 TIERS = ("flare", "sunburst")
 QUALITIES = ("auto", "low", "medium", "high", "xhigh", "max")
 BACKGROUNDS = ("auto", "transparent", "opaque")
-FORMATS = ("jpeg", "png", "webp")
+FORMATS = ("jpeg", "png", "webp", "gif", "svg")
+FORMATS_26_ONLY = ("gif", "svg")
+REASONING_EFFORTS = ("low", "medium", "high")
 
 PRESETS = (
     "square_hd",
@@ -145,15 +151,15 @@ def resolve_image_ref(source: str) -> str:
 # ---------- queue ----------
 
 
-def submit(key: str, endpoint: str, body: dict) -> tuple[str, str]:
+def submit(key: str, model_root: str, endpoint: str, body: dict) -> tuple[str, str]:
     url = f"{QUEUE_ROOT}/{endpoint}"
     print(f"Submitting to {endpoint} ...", file=sys.stderr)
     r = http("POST", url, key, body)
     rid = r.get("request_id")
     if not rid:
         sys.exit(f"No request_id in response: {r}")
-    status_url = r.get("status_url") or f"{QUEUE_ROOT}/{MODEL_ROOT}/requests/{rid}/status"
-    response_url = r.get("response_url") or f"{QUEUE_ROOT}/{MODEL_ROOT}/requests/{rid}"
+    status_url = r.get("status_url") or f"{QUEUE_ROOT}/{model_root}/requests/{rid}/status"
+    response_url = r.get("response_url") or f"{QUEUE_ROOT}/{model_root}/requests/{rid}"
     print(f"  request_id: {rid}", file=sys.stderr)
     return status_url, response_url
 
@@ -183,17 +189,69 @@ def download(url: str, dest: Path) -> None:
         f.write(r.read())
 
 
+# ---------- styles ----------
+
+
+def available_styles() -> list[str]:
+    return sorted(p.stem for p in STYLES_DIR.glob("*.md")) if STYLES_DIR.is_dir() else []
+
+
+def load_style(name: str) -> tuple[str, str | None]:
+    """styles/<name>.md -> (prompt template, default size or None).
+
+    The template is the first ```prompt fenced block and must contain
+    {subject}. An optional `size: WxH` line in the frontmatter sets the
+    default --size for that style.
+    """
+    path = STYLES_DIR / f"{name}.md"
+    if not path.exists():
+        sys.exit(f"Unknown style '{name}'. Available: {', '.join(available_styles()) or 'none'}")
+    text = path.read_text()
+    m = re.search(r"```prompt\n(.*?)\n```", text, re.S)
+    if not m or "{subject}" not in m.group(1):
+        sys.exit(f"{path} needs a ```prompt block containing {{subject}}.")
+    size = None
+    fm = re.match(r"---\n(.*?)\n---", text, re.S)
+    if fm:
+        sm = re.search(r"^size:\s*(\S+)\s*$", fm.group(1), re.M)
+        size = sm.group(1) if sm else None
+    return m.group(1).strip(), size
+
+
 # ---------- cli ----------
 
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description=(
-            "Generate or edit images with fal.ai openai/gpt-image-2.5. "
+            "Generate or edit images with fal.ai openai/gpt-image-2.6 (or --model 2.5). "
             "Passing --image switches from text-to-image to edit."
         ),
     )
-    p.add_argument("--prompt", required=True, help="Prompt or editing instruction.")
+    p.add_argument(
+        "--prompt",
+        required=True,
+        help="Prompt or editing instruction. With --style, just the subject.",
+    )
+    p.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        choices=MODELS,
+        help=f"GPT Image version. Default {DEFAULT_MODEL}.",
+    )
+    p.add_argument(
+        "--style",
+        metavar="NAME",
+        help=(
+            "Wrap --prompt in the template from styles/NAME.md (text-to-image only). "
+            f"Available: {', '.join(available_styles()) or 'none'}."
+        ),
+    )
+    p.add_argument(
+        "--print-prompt",
+        action="store_true",
+        help="Print the final prompt and request body, then exit without calling fal.",
+    )
     p.add_argument(
         "--output",
         required=True,
@@ -225,6 +283,14 @@ def parse_args() -> argparse.Namespace:
         help="Optional mask (edit mode only): confines changes to a region.",
     )
     p.add_argument(
+        "--markup",
+        metavar="PATH_OR_URL",
+        help=(
+            "2.6 edit only: transparent PNG with annotations (circles, arrows, notes) "
+            "guiding the edit of the first --image. Same size as it; not with --mask."
+        ),
+    )
+    p.add_argument(
         "--size",
         default=None,
         help=(
@@ -233,6 +299,12 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     p.add_argument("--quality", default="high", choices=QUALITIES)
+    p.add_argument(
+        "--reasoning-effort",
+        default=None,
+        choices=REASONING_EFFORTS,
+        help="2.6 only: how much the model plans before rendering (server default high).",
+    )
     p.add_argument(
         "--background",
         default="auto",
@@ -245,7 +317,26 @@ def parse_args() -> argparse.Namespace:
         default=1,
         help="1-10. >1 suffixes filenames -1, -2, ...",
     )
-    p.add_argument("--output-format", default="png", choices=FORMATS)
+    p.add_argument(
+        "--output-format",
+        default="png",
+        choices=FORMATS,
+        help="gif (animation) and svg (vector) need --model 2.6.",
+    )
+    p.add_argument(
+        "--frame-count",
+        type=int,
+        default=None,
+        metavar="2-16",
+        help="GIF only: number of frames (server default 9).",
+    )
+    p.add_argument(
+        "--frame-duration-ms",
+        type=int,
+        default=None,
+        metavar="20-2000",
+        help="GIF only: milliseconds per frame (server default 200).",
+    )
     p.add_argument(
         "--compression",
         type=int,
@@ -266,24 +357,54 @@ def main() -> None:
     if args.compression is not None:
         if not 0 <= args.compression <= 100:
             sys.exit("--compression must be 0-100.")
-        if args.output_format == "png":
-            sys.exit("--compression applies to jpeg/webp only, not png.")
+        if args.output_format not in ("jpeg", "webp"):
+            sys.exit("--compression applies to jpeg/webp only.")
     if args.background == "transparent" and args.output_format == "jpeg":
         sys.exit("--background transparent needs --output-format png or webp.")
+
+    is26 = args.model == "2.6"
+    if not is26:
+        if args.output_format in FORMATS_26_ONLY:
+            sys.exit(f"--output-format {args.output_format} needs --model 2.6.")
+        for flag, val in (("--reasoning-effort", args.reasoning_effort), ("--markup", args.markup)):
+            if val is not None:
+                sys.exit(f"{flag} needs --model 2.6.")
+    gif_opts = (args.frame_count, args.frame_duration_ms)
+    if any(v is not None for v in gif_opts) and args.output_format != "gif":
+        sys.exit("--frame-count / --frame-duration-ms need --output-format gif.")
+    if args.frame_count is not None and not 2 <= args.frame_count <= 16:
+        sys.exit("--frame-count must be 2-16.")
+    if args.frame_duration_ms is not None and not 20 <= args.frame_duration_ms <= 2000:
+        sys.exit("--frame-duration-ms must be 20-2000.")
+    if args.output_format == "svg" and args.num_images != 1:
+        sys.exit("SVG output needs --num-images 1.")
 
     editing = bool(args.image_sources)
     if args.mask and not editing:
         sys.exit("--mask only applies in edit mode (pass --image too).")
+    if args.markup and not editing:
+        sys.exit("--markup only applies in edit mode (pass --image too).")
+    if args.markup and args.mask:
+        sys.exit("--markup cannot be combined with --mask.")
+
+    prompt = args.prompt.strip()
+    style_size = None
+    if args.style:
+        if editing:
+            sys.exit(
+                "--style wraps a subject for new images; for edits, describe the change "
+                "and pass the styled image with --image."
+            )
+        template, style_size = load_style(args.style)
+        prompt = template.replace("{subject}", prompt)
     if editing and len(args.image_sources) > MAX_REFERENCE_IMAGES:
         sys.exit(
             f"At most {MAX_REFERENCE_IMAGES} input images "
             f"(got {len(args.image_sources)})."
         )
 
-    key = get_key()
-
     body: dict = {
-        "prompt": args.prompt,
+        "prompt": prompt,
         "quality": args.quality,
         "background": args.background,
         "num_images": args.num_images,
@@ -291,19 +412,34 @@ def main() -> None:
     }
     if args.compression is not None:
         body["output_compression"] = args.compression
+    if args.reasoning_effort:
+        body["reasoning_effort"] = args.reasoning_effort
+    if args.frame_count is not None:
+        body["frame_count"] = args.frame_count
+    if args.frame_duration_ms is not None:
+        body["frame_duration_ms"] = args.frame_duration_ms
 
-    size = args.size if args.size is not None else ("auto" if editing else "landscape_4_3")
+    size = args.size or style_size or ("auto" if editing else "landscape_4_3")
     body["image_size"] = parse_size(size)
 
     if editing:
         body["image_urls"] = [resolve_image_ref(s) for s in args.image_sources]
         if args.mask:
             body["mask_url"] = resolve_image_ref(args.mask)
+        if args.markup:
+            body["markup_image_url"] = resolve_image_ref(args.markup)
 
+    model_root = f"openai/gpt-image-{args.model}"
     mode = "edit" if editing else "text-to-image"
-    endpoint = f"{MODEL_ROOT}/{args.tier}/{mode}"
+    endpoint = f"{model_root}/{args.tier}/{mode}"
 
-    status_url, response_url = submit(key, endpoint, body)
+    if args.print_prompt:
+        shown = {k: (v if k not in ("image_urls", "mask_url", "markup_image_url") else "<inlined>") for k, v in body.items()}
+        print(f"endpoint: {endpoint}\n\n{prompt}\n\n{json.dumps(shown, indent=2)}")
+        return
+
+    key = get_key()
+    status_url, response_url = submit(key, model_root, endpoint, body)
     wait_for_completion(key, status_url)
     res = http("GET", response_url, key)
 

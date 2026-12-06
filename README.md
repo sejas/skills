@@ -79,7 +79,7 @@ Each skill is invoked by typing `/<skill-name>` in Claude Code, or by triggering
 | `og-inspect` | Inspects a URL's Open Graph / Twitter Card metadata and renders multi-platform share-card previews (Facebook, X, LinkedIn, Slack, Tumblr). |
 | `travel-routes` | Extracts travel routes from Apple Photos geolocation (via `osxphotos`), clusters dwell points into visited cities, builds interactive maps, and scaffolds trip blog posts. Config via `config.json` (copy `config.example.json`); posts dir overridable with `$TRAVEL_POSTS_DIR`. | Building a vacation recap or year-in-review map from my photo library. |
 | `make-pdf` | Markdown to publication-quality PDF via WeasyPrint: cover page, clickable TOC with real page numbers, running headers, curly quotes, syntax-highlighted code, optional DRAFT watermark. Needs `uv` and Homebrew `pango`. Sending a written doc to someone who will not read markdown. |
-| `gpt-image` | Generates and edits images with OpenAI GPT Image 2.5 via fal.ai — fast `flare` or detail-heavy `sunburst` tier, masks, transparent backgrounds, exact pixel sizes, up to 16 reference images. Stdlib-only Python, needs `FAL_KEY`. Slide art, thumbnails, and editing a photo without losing its composition. |
+| `gpt-image` | Generates and edits images with OpenAI GPT Image 2.6 (2.5 via `--model`) via fal.ai — fast `flare` or detail-heavy `sunburst` tier, named house styles (`--style blog`), GIF/SVG output, markup-guided edits, masks, transparent backgrounds, exact pixel sizes, up to 16 reference images. Stdlib-only Python, needs `FAL_KEY`. Slide art, thumbnails, and editing a photo without losing its composition. |
 
 ### Productivity
 
